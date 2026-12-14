@@ -11,7 +11,7 @@ import re
 import sys
 import threading
 
-from . import records
+from . import records, spotify_player
 
 TOOLSET = "family_assistant"
 MAC = "mcp__family_mac__"
@@ -55,8 +55,11 @@ def register():
     from tools.mcp.manager import register_mcp_servers
 
     root = str(Path(__file__).resolve().parents[1])
+    env = {"PYTHONPATH":root + ":" + str(records.HOME/"hermes-agent"),
+           "HERMES_HOME":str(records.HOME), "HERMES_DISABLE_LAZY_INSTALLS":"1",
+           "PYTHONDONTWRITEBYTECODE":"1"}
     servers = {"family_mac": connection(sys.executable, ["-m","hermes_family.mac_mcp"], MAC_TOOLS,
-                                        cwd=root, env={"PYTHONPATH":root,"PYTHONDONTWRITEBYTECODE":"1"})}
+                                        cwd=root, env=env)}
     path = records.CONFIG/"brain-client.json"
     if path.is_file():
         cfg = json.loads(path.read_text())
@@ -139,6 +142,7 @@ class Turn:
         self.receipt = None
         self.failure = None
         self.actions = []
+        self.player_receipt = None
 
     def call(self, name, args):
         if name not in SCHEMAS or not isinstance(args,dict):
@@ -152,6 +156,8 @@ class Turn:
             return "该请求不授权此操作。"
         if effect and not self.event and re.search(r"不要|别|取消|不用|禁止|无需|不想|不要再|不需要|有没有|吗[？?。]?$",self.text):
             return "未执行操作，请先确认用户意愿。"
+        if name == "family_spotify" and effect and spotify_player.requested_action(self.text) != args["action"]:
+            return "没有操作播放器。请明确说播放音乐、暂停音乐、上一首或下一首。"
         key = (name, tuple(sorted(args.items())))
         with self.lock:
             if key in self.results:
@@ -166,6 +172,9 @@ class Turn:
                 result = "工具未返回有效回执，请勿声称操作成功或编造数据。"
             if effect and name != "family_record_feeding":
                 self.actions.append(result)
+                if name == "family_spotify":
+                    self.player_receipt = result
+                    self.results.pop((name, (("action", "status"),)), None)
             self.results[key] = result
             return result
 
@@ -205,6 +214,8 @@ class Turn:
             raise RuntimeError("Unconfirmed family write") from self.failure
         if self.receipt:
             return self.receipt
+        if self.player_receipt:
+            return self.player_receipt
         if self.day:
             return self.summary or "未查到当天的有效奶量统计，请稍后再试。"
         if self.event:

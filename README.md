@@ -39,7 +39,7 @@ Android 只发送会话消息。Mac 上的小墨服务为每轮对话创建 Herm
 | --- | --- | --- |
 | Mac 存储 | Mac 还有多少空间 | 本机 Mac Control MCP |
 | 打开应用 | 打开计算器 | 同一 MCP，仅允许计算器、日历、音乐、Spotify 和 YouTube 首页 |
-| Spotify | 播放音乐、暂停音乐、上一首、下一首、Spotify 状态 | 同一 MCP，操作当前播放队列 |
+| Spotify | 播放音乐、暂停音乐、上一首、下一首、Spotify 状态 | 同一 MCP 通过 Hermes Computer Use 操作当前播放队列 |
 | 服务状态 | Atrium 和 NAS 正常吗 | Atrium MCP |
 | 传感器 | 鱼缸水温、温湿度计湿度 | Atrium MCP |
 | 奶量统计 | 今日奶量、昨天奶量 | 已配置成员的 Atrium 读取接口 |
@@ -51,9 +51,20 @@ Mac Control MCP 通过本机标准输入输出通信。新增操作可在 `serve
 
 支持 Chrome 在 Mac 上安装的独立 Spotify 网页应用（PWA）。保持该窗口打开并登录，确保底部播放器有可播放的内容。只打开 Chrome 的普通标签页时，这个适配器不会操作它。
 
-在项目目录运行 `server/build-spotify` 编译原生辅助程序，需要 macOS Command Line Tools。可用 `server/build/mochi-spotify --check-permission` 检查辅助功能授权。若返回 `permission`，在「系统设置 → 隐私与安全性 → 辅助功能」中添加 `server/build/mochi-spotify`。如果 macOS 将权限归属到启动服务的应用，请查看系统列出的请求方。辅助功能权限可以操作其他应用，请确认信任该程序再授权。
+在 Mac 上安装 Hermes 提供的 Computer Use 驱动，运行以下命令。授权时由机主确认 CuaDriver 的「辅助功能」和「屏幕与系统录音」。这些权限可以读取和操作桌面，授权前请核对系统提示中的应用身份。
 
-控制器仅在 Spotify 网页应用的播放控制栏中查找指定按钮。不会按全局媒体键，也不会读取浏览器 Cookie。无需另接 Spotify API 或 OAuth。可用动作取决于当前网页按钮，不支持搜索点歌。已安装网页应用时始终优先使用它，关闭后会提示重新打开。仅在未安装网页应用时才尝试已安装的 Spotify 桌面版（需允许自动化）。
+```sh
+hermes computer-use install
+hermes computer-use permissions grant
+hermes computer-use permissions status
+hermes computer-use doctor
+```
+
+本机验证使用 Hermes 1.0.2 与 CuaDriver 0.52.0。若权限向导报告找不到 `/Applications/CuaDriver.app`，请检查 `hermes computer-use status` 显示的安装位置，使用同一份已签名的应用安装到「应用程序」，再重新运行向导。
+
+Mac Control MCP 调用 Hermes 原生 Computer Use 驱动，保留标准或限定权限模式。家庭模型只能请求播放状态、播放、暂停、上一首、下一首。实际操作还需匹配当前消息中的明确指令。控制器核对 Spotify 网页应用标识、进程和窗口，只读取该窗口的辅助功能控件，按播放栏按钮执行后台操作。它不会将桌面截图、窗口标题或控件列表发给文本模型，也不会发送全局按键或读取浏览器 Cookie。播放、暂停会回读按钮状态，切歌仅确认指令是否发出，不自动重复。
+
+无需另接 Spotify API 或 OAuth。可用动作取决于当前网页按钮，不支持搜索点歌。已安装网页应用时始终优先使用它，关闭后会提示重新打开。仅在未安装网页应用时才尝试已安装的 Spotify 桌面版（需允许自动化）。
 
 ## 可选 Tailscale
 
@@ -100,4 +111,4 @@ PYTHON_BIN=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
 
 [竖屏](docs/previews/home.png) · [语音](docs/previews/listening.png) · [设置](docs/previews/settings.png) · [Hermes 实际回复](docs/previews/hermes.png)
 
-2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、25 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。真实家庭写入、真实 Tailscale 登录、云端录音转写和 Spotify 播放没有执行。
+2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、37 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。未实测切歌、真实家庭写入、Tailscale 登录和云端录音转写。

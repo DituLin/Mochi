@@ -57,3 +57,84 @@ class SpotifyTests(unittest.TestCase):
             with self.assertRaises(KeyError):
                 player.control("下一首; arbitrary")
             run.assert_not_called()
+
+
+class HermesPlayerTests(unittest.TestCase):
+    bundle = "com.google.Chrome.app." + "a"*32
+
+    @staticmethod
+    def buttons(middle="播放"):
+        from types import SimpleNamespace
+        return [SimpleNamespace(index=i, label=name, role="AXButton",
+                                bounds=(48*i, 911, 32, 33), element_token=f"ref-{i}")
+                for i, name in enumerate(("上一首", middle, "下一首"), 1)]
+
+    def setUp(self):
+        from unittest.mock import Mock
+        from types import SimpleNamespace
+        self.driver = Mock()
+        self.driver.list_apps.return_value = [{"pid": 17, "bundle_id": self.bundle}]
+        self.window = dict(pid=17, window_id=32, app_name="Spotify")
+        self.driver.list_windows.return_value = [self.window]
+        self.frame = SimpleNamespace(elements=self.buttons(), mode="ax")
+        self.driver.capture.return_value = self.frame
+        self.driver.click.return_value = SimpleNamespace(ok=True, effect=None)
+
+    def request(self, action):
+        return player.transport(self.driver, self.bundle, action)
+
+    def test_background_click_is_verified_from_fresh_state(self):
+        from types import SimpleNamespace
+        self.driver.capture.side_effect = [self.frame, SimpleNamespace(elements=self.buttons("暂停"), mode="ax")]
+        self.assertEqual(self.request("play"), "playing")
+        self.driver.click.assert_called_once_with(element=2, delivery_mode="background")
+        self.driver.capture.assert_called_with(mode="ax", pid=17, window_id=32)
+
+    def test_no_action_for_status_and_already_paused(self):
+        for action in ["status", "pause"]:
+            self.assertEqual(self.request(action), "paused")
+        self.driver.click.assert_not_called()
+
+    def test_never_match_titles_or_multiple_windows(self):
+        for windows in [[dict(self.window,pid=42)], [self.window, dict(self.window,window_id=31)], []]:
+            self.driver.list_windows.return_value = windows
+            self.assertIn(self.request("play"), {"closed","ambiguous"})
+        self.driver.capture.assert_not_called()
+        self.driver.click.assert_not_called()
+
+    def test_unrelated_buttons_cannot_be_clicked(self):
+        for group in [self.buttons()[:-1], self.buttons()*2, self.buttons("收藏"), []]:
+            self.frame.elements = group
+            self.assertEqual(self.request("next"), "missing")
+        self.driver.click.assert_not_called()
+
+    def test_uncertain_skip_is_not_repeated(self):
+        self.driver.click.return_value.effect = "suspected_noop"
+        self.assertEqual(self.request("next"), "unconfirmed")
+        self.driver.click.assert_called_once_with(element=3, delivery_mode="background")
+
+    @patch("hermes_family.spotify_player.time.sleep")
+    def test_unchanged_play_state_does_not_claim_success(self, _):
+        self.assertEqual(self.request("play"), "unconfirmed")
+        self.driver.click.assert_called_once()
+
+    @patch("hermes_family.spotify_player.time.sleep")
+    def test_slow_web_playback_waits_without_clicking_twice(self, _):
+        from types import SimpleNamespace
+        self.driver.capture.side_effect = [self.frame]*7 + [SimpleNamespace(elements=self.buttons("暂停"), mode="ax")]
+        self.assertEqual(self.request("play"), "playing")
+        self.driver.click.assert_called_once()
+
+    def test_manual_takeover_blocks_click(self):
+        from unittest.mock import Mock
+        lease = Mock(spec=["assert_agent_may_act"])
+        lease.assert_agent_may_act.return_value.epoch = 2
+        session = player.computer_use.Session(self.driver, lease, 1)
+        with self.assertRaises(PermissionError):
+            session.click(element=2, delivery_mode="background")
+        self.driver.click.assert_not_called()
+
+    def test_window_change_before_click_fails_closed(self):
+        self.driver.list_windows.side_effect = [[self.window], [dict(self.window, window_id=33)]]
+        self.assertEqual(self.request("play"), "unconfirmed")
+        self.driver.click.assert_not_called()

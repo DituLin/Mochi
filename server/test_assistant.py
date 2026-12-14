@@ -132,3 +132,29 @@ class TestActions(TestCase):
         self.assertTrue(records.milk_query("示例昨天奶量", "示例"))
         self.assertFalse(records.milk_query("其他今天奶量", ".*"))
         self.assertFalse(records.milk_query("示例今天奶量", ""))
+
+    def test_player_requires_matching_user_intent(self):
+        with patch.object(tools, "dispatch") as run:
+            for text, action in [("Spotify 播放状态", "play"), ("暂停播放", "play"),
+                                 ("今天的天气", "next"), ("播放某某歌曲", "play"),
+                                 ("不要暂停", "pause"), ("播放音乐", "previous")]:
+                self.turn(text).call("family_spotify", {"action":action})
+            run.assert_not_called()
+            for text, action in [("播放音乐", "play"), ("请暂停 Spotify", "pause"),
+                                 ("上一首", "previous"), ("帮我把 Spotify 切到下一首", "next")]:
+                self.turn(text).call("family_spotify", {"action":action})
+            self.assertEqual(run.call_count,4)
+
+    def test_spotify_uses_verified_result(self):
+        with patch.object(tools, "dispatch", return_value="Spotify 网页版未确认操作，请检查播放器。"):
+            turn = self.turn("播放音乐")
+            receipt = turn.call("family_spotify", {"action":"play"})
+            self.assertEqual(turn.finish("已播放！"),receipt)
+
+    def test_status_after_effect_refreshes_player_state(self):
+        turn = self.turn("暂停音乐")
+        with patch.object(tools, "dispatch", side_effect=["播放中", "已暂停", "暂停中"]) as run:
+            self.assertEqual(turn.call("family_spotify", {"action":"status"}), "播放中")
+            self.assertEqual(turn.call("family_spotify", {"action":"pause"}), "已暂停")
+            self.assertEqual(turn.call("family_spotify", {"action":"status"}), "暂停中")
+            self.assertEqual(run.call_count,3)

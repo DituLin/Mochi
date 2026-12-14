@@ -1,14 +1,14 @@
 # Mochi · 小墨
 
-为家里常驻的一台 Android 手机设计。手机显示会呼吸、眨眼和打盹的小精灵，家人共享一段对话。普通聊天由 Mac mini 的 Hermes 处理，微信、Discord 的会话和配置保持独立。
+为家里常驻的一台 Android 手机设计。手机显示会呼吸、眨眼和打盹的小精灵，家人共享一段对话。所有对话由 Mac mini 的 Hermes 处理，微信、Discord 的会话和配置保持独立。
 
 ## 安装与配对
 
 这是 Android 9 以上的开发测试版。在项目目录中执行以下步骤。首次使用以家庭局域网为准，Mac 和手机连接同一可信 Wi-Fi。服务端依赖 Hermes standalone 和 Atrium 适配器。仓库不包含用户配置、家庭档案或密钥。
 
-当前版本需要 Hermes 的 Python 环境，以及其 `plugins/weixin` 目录下的 `atrium_weixin_family`、`atrium_weixin_milk_query` 和 `atrium_weixin_iot_reply` 模块。这些外部模块和 Atrium 授权文件需要另行配置。Android 客户端可独立编译。
+当前版本使用 Hermes 的 Python 环境（含提供 `mcp.server.MCPServer` 的 MCP SDK），家庭功能复用其 `plugins/weixin` 目录下的 `atrium_weixin_family`、`atrium_weixin_milk_query` 和 `atrium_weixin_iot_reply` 模块。这些外部模块和 Atrium 授权文件需要另行配置。Android 客户端可独立编译。
 
-可选的 `server/mochi.local.json` 支持 `member_alias` 和 `timezone` 两个字段。前者用于识别带称呼的奶量查询，后者填写 IANA 时区名称。省略时只匹配无称呼查询，使用 Mac 的系统时区。此文件只保存在本机。
+可选的 `server/mochi.local.json` 支持 `member_alias` 和 `timezone` 两个字段。前者用于识别带称呼的奶量查询，后者填写 IANA 时区名称。省略时使用 Mac 的系统时区。此文件只保存在本机。
 
 1. 将 APK 安装到手机，打开「小墨」。连接 USB 后可用 `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`。
 2. 在 Mac 上确认 Wi-Fi 地址。下例假定 Wi-Fi 使用 en0。也可以将 BIND 设为实际的局域网 IP。仅需模拟器时用 `server/mochi serve` 和 `adb reverse tcp:18792 tcp:18792`，手机端填 127.0.0.1。
@@ -26,12 +26,34 @@ test -n "$BIND" && echo "$BIND" && server/mochi serve --bind "$BIND"
 
 ## 语音、费用与隐私
 
-- 默认在手机上用 Vosk 中文模型识别唤醒词和对话，用 macOS 本地 Tingting 声音合成回答。没有常驻云端语音流。普通聊天仍使用 Hermes 配置的文本模型，按账户实际用量计费。APK 内没有 OpenAI 密钥。
+- 默认在手机上用 Vosk 中文模型识别唤醒词和对话，用 macOS 本地 Tingting 声音合成回答。没有常驻云端语音流。聊天和工具请求均使用 Hermes 配置的文本模型，按账户实际用量计费。APK 内没有 OpenAI 密钥。
 - 可选的 OpenAI 录音转写需要在 Mac 启动前设置 `MOCHI_ASR_DAILY_SECONDS` 为正整数，再打开 App 的「云端转写」。例如设置 180 表示全家每天最多提交 180 秒。默认 0。按家庭时区的日期计数，每次向上取整，失败请求保留已预扣秒数。这个上限只控制音频时长，不限制文本模型的费用。
 - 默认模型为 `gpt-transcribe`，可用 `MOCHI_ASR_MODEL` 指定兼容模型。参见 [OpenAI 录音转写文档](https://developers.openai.com/api/docs/guides/speech-to-text)。云端模式只发送主动聆听阶段的音频，每段最多 25 秒，唤醒阶段仍在本机。转写失败时关闭云端并提示用户。
-- 对话数据在家庭成员间共享。一般聊天使用 Hermes 的 AIAgent，禁用通用工具、个人记忆和工作区文件，带入最近 12 轮上下文。手机号或微信账号不承担家庭身份认证。语音识别不区分说话人。
-- 家庭快捷指令由服务直接处理。支持「今日奶量」「昨天奶量」「鱼缸温度」「温湿度计湿度」等已有设备查询。「奶量 100 ml」「记录奶量一百毫升」「母乳 90 ml 私密」会写入现有配置指定的家庭成员。未加私密时沿用原有上电视规则。重试同一消息使用同一个写入标识，重新发一条会产生新标识。以 Atrium 回执为准。
-- 「播放音乐」「暂停音乐」「上一首」「下一首」只发送固定的 Spotify 桌面指令。Mac 需先安装、登录 Spotify，并允许自动化。家庭共享端没有通用 shell 接口。
+- 所有配对设备共享会话和操作权限，语音识别不区分说话人。Hermes 使用最近 12 轮对话。一般聊天、工具请求及返回的观测结果可能发送给配置的文本模型。对于可本地识别的单笔奶量和当天或昨天的简短统计请求，服务保留本地回执，并从模型的后续历史中隐藏该轮内容。复杂问法、自由文本和可选云端转写不在此保护范围内。「私密」控制 Atrium 的电视展示，家人仍能看到小墨的聊天记录。
+
+## Hermes 家庭工具
+
+Android 只发送会话消息。Mac 上的小墨服务为每轮对话创建 Hermes AIAgent，仅开放 `family_assistant` 的七个工具。通过独立的进程注册，不更改 Hermes 其他入口的工具配置。家庭设备不能运行任意 shell、输入网址、读取个人记忆或工作区文件。
+
+| 功能 | 示例 | 执行方式 |
+| --- | --- | --- |
+| Mac 存储 | Mac 还有多少空间 | 本机 Mac Control MCP |
+| 打开应用 | 打开计算器 | 同一 MCP，仅允许计算器、日历、音乐、Spotify 和 YouTube 首页 |
+| Spotify | 播放音乐、暂停音乐、上一首、下一首、Spotify 状态 | 同一 MCP，操作当前播放队列 |
+| 服务状态 | Atrium 和 NAS 正常吗 | Atrium MCP |
+| 传感器 | 鱼缸水温、温湿度计湿度 | Atrium MCP |
+| 奶量统计 | 今日奶量、昨天奶量 | 已配置成员的 Atrium 读取接口 |
+| 单笔喂奶 | 奶量 100 ml、记录奶量一百毫升、母乳 90 ml 私密 | Atrium 写入接口，按原文解析，以回执为准 |
+
+Mac Control MCP 通过本机标准输入输出通信。新增操作可在 `server/hermes_family/mac_mcp.py` 实现，再在 `tools.py` 中限定家庭可用的参数和返回数据，重启服务即可。手机端无需更新。写入使用本机配置的成员，沿用原电视展示规则。重试同一条消息使用相同的写入标识，重新发一条会产生新标识。
+
+## Spotify 网页应用
+
+支持 Chrome 在 Mac 上安装的独立 Spotify 网页应用（PWA）。保持该窗口打开并登录，确保底部播放器有可播放的内容。只打开 Chrome 的普通标签页时，这个适配器不会操作它。
+
+在项目目录运行 `server/build-spotify` 编译原生辅助程序，需要 macOS Command Line Tools。可用 `server/build/mochi-spotify --check-permission` 检查辅助功能授权。若返回 `permission`，在「系统设置 → 隐私与安全性 → 辅助功能」中添加 `server/build/mochi-spotify`。如果 macOS 将权限归属到启动服务的应用，请查看系统列出的请求方。辅助功能权限可以操作其他应用，请确认信任该程序再授权。
+
+控制器仅在 Spotify 网页应用的播放控制栏中查找指定按钮。不会按全局媒体键，也不会读取浏览器 Cookie。无需另接 Spotify API 或 OAuth。可用动作取决于当前网页按钮，不支持搜索点歌。已安装网页应用时始终优先使用它，关闭后会提示重新打开。仅在未安装网页应用时才尝试已安装的 Spotify 桌面版（需允许自动化）。
 
 ## 可选 Tailscale
 
@@ -57,11 +79,12 @@ Vosk Android 0.3.75 来自 Maven Central。中文模型取自[公开镜像](http
 
 ## 测试边界
 
-在项目目录中，用 Hermes 当前环境中的 Python 执行以下命令。冒烟测试会只读访问家庭服务并发送一条简短的模型请求。
+在项目目录中，用 Hermes 当前环境中的 Python 执行以下命令。冒烟测试会调用配置的文本模型，读取网页播放器状态和家庭服务，不执行播放、打开应用或家庭写入。
 
 ```sh
 export HERMES_HOME="$HOME/.hermes-standalone" HERMES_DISABLE_LAZY_INSTALLS=1
 cd server
+export PYTHONPATH="$PWD:$HERMES_HOME/hermes-agent"
 PYTHON_BIN=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
 "$PYTHON_BIN[1]" -m unittest
 "$PYTHON_BIN[1]" smoke.py
@@ -77,4 +100,4 @@ PYTHON_BIN=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
 
 [竖屏](docs/previews/home.png) · [语音](docs/previews/listening.png) · [设置](docs/previews/settings.png) · [Hermes 实际回复](docs/previews/hermes.png)
 
-2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、10 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。真实家庭写入、真实 Tailscale 登录、云端录音转写和 Spotify 播放没有执行。
+2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、25 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。真实家庭写入、真实 Tailscale 登录、云端录音转写和 Spotify 播放没有执行。

@@ -217,7 +217,7 @@ def main():
     args = parser.parse_args()
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from assistant import respond
+    from hermes_family.agent import respond
     home = Household(args.state, respond)
     if args.action == "pair":
         print(home.new_code())
@@ -225,7 +225,8 @@ def main():
     if args.action == "revoke":
         home.db.executescript("DELETE FROM devices; DELETE FROM pairing;")
         return
-    import run_agent  # Finish Hermes environment activation before binding the socket.
+    from hermes_family.agent import prepare
+    prepare()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(args.state / "identity.pem")
     server = Server((args.bind, args.port), Handler)

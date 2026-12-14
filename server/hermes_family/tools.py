@@ -11,12 +11,12 @@ import re
 import sys
 import threading
 
-from . import records, spotify_player
+from . import records, song, spotify_player
 
 TOOLSET = "family_assistant"
 MAC = "mcp__family_mac__"
 ATRIUM = "mcp__family_atrium__"
-MAC_TOOLS = ["mac_disk_usage", "mac_spotify_status", "mac_spotify_control", "mac_open_app"]
+MAC_TOOLS = ["mac_disk_usage", "mac_spotify_status", "mac_spotify_control", "mac_spotify_song", "mac_open_app"]
 ATRIUM_TOOLS = ["home_get_iot_status", "home_get_status", "home_get_nas_status"]
 
 
@@ -30,8 +30,8 @@ SCHEMAS = {
     "family_mac_disk": schema("查询这台 Mac mini 数据卷的总容量和可用空间。"),
     "family_open_app": schema("仅按用户明确要求在 Mac 上打开指定应用或 YouTube 首页。",
                               app=["calculator","calendar","music","spotify","youtube"]),
-    "family_spotify": schema("控制 Mac 上已打开的 Spotify 网页应用或查播放状态。play 仅继续当前队列，不支持搜索点歌。",
-                             action=["status","play","pause","previous","next"]),
+    "family_spotify": schema("控制 Mac 上已打开的 Spotify 网页应用或查播放状态。play 仅继续当前队列。指定歌名用 play_song（从本轮原话提取歌名）。",
+                             action=["status","play","pause","previous","next","play_song"]),
     "family_atrium_status": schema("检查 Atrium 或 NAS 服务的可达性。", service=["atrium","nas"]),
     "family_sensor": schema("读取 Atrium 的实时 IoT 观测。鱼缸水温用 temperature。",
                             sensor=["鱼缸","温湿度计","加湿器"],
@@ -60,6 +60,7 @@ def register():
            "PYTHONDONTWRITEBYTECODE":"1"}
     servers = {"family_mac": connection(sys.executable, ["-m","hermes_family.mac_mcp"], MAC_TOOLS,
                                         cwd=root, env=env)}
+    servers["family_mac"]["timeout"] = 32  # Spotify may need a page load.
     path = records.CONFIG/"brain-client.json"
     if path.is_file():
         cfg = json.loads(path.read_text())
@@ -154,10 +155,15 @@ class Turn:
             name=="family_spotify" and args["action"]!="status")
         if effect and (self.read_only or self.day or (self.event and name != "family_record_feeding")):
             return "该请求不授权此操作。"
-        if name == "family_spotify" and effect and spotify_player.requested_action(self.text) != args["action"]:
-            if not self.player_receipt:
-                self.player_receipt = "没有听清播放指令，未执行操作。请说「暂停音乐」或「继续播放」。"
-            return self.player_receipt
+        if name == "family_spotify" and effect:
+            selection = song.parse(self.text)
+            expected = "play_song" if selection else spotify_player.requested_action(self.text)
+            if expected != args["action"]:
+                if selection:
+                    return "用户指定了歌曲，未执行队列控制。请使用 play_song。"
+                if not self.player_receipt:
+                    self.player_receipt = "没有听清播放指令，未执行操作。请说「暂停音乐」或「继续播放」。"
+                return self.player_receipt
         if effect and name != "family_spotify" and not self.event and re.search(r"不要|别|取消|不用|禁止|无需|不想|不要再|不需要|有没有|吗[？?。]?$",self.text):
             return "未执行操作，请先确认用户意愿。"
         key = (name, tuple(sorted(args.items())))
@@ -186,6 +192,8 @@ class Turn:
         if name=="family_open_app":
             return dispatch(MAC+"mac_open_app", args)
         if name=="family_spotify":
+            if args["action"]=="play_song":
+                return dispatch(MAC+"mac_spotify_song", {"request":self.text})
             if args["action"]=="status":
                 return dispatch(MAC+"mac_spotify_status", {})
             return dispatch(MAC+"mac_spotify_control", args)

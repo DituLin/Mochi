@@ -6,6 +6,7 @@ from typing import Literal
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
+from hermes_family import song
 from hermes_family.spotify_player import control, web_id
 
 server = MCPServer("mac_control_mcp", log_level="ERROR")
@@ -37,6 +38,12 @@ def mac_spotify_status() -> str:
 def mac_spotify_control(action: Literal["play", "pause", "previous", "next"]) -> str:
     """Control the current Spotify queue on this Mac. Never switch to another device."""
     return control(action)
+
+
+@server.tool(annotations=COMMAND)
+def mac_spotify_song(request: str) -> str:
+    """Play a named track, using the current user's original request only."""
+    return song.play(request)
 
 
 @server.tool(annotations=COMMAND)

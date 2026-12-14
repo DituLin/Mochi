@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Mochi · Spotify 点歌",
+  "version": "1.0.0",
+  "description": "在已登录的 Spotify 网页播放器中接收本机小墨点歌请求。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuNBOkabQ6h43lFvK/d/jo0S1aLzUlOK8MwnmgPPmpDwgEg22oodbexTAkTuvRxyr7rTd1MWCBN4aeM6lk1gUhydBrww51WnOo8IzSfozuBh+6Vhz18oCOqtDqowLjIDZxmNLK1Rn8UGbnPzr3WL3/Erck3bIv+zxRKVmyMZplJzuvnymwIRT5gr9PncVFdB2M+g5HKFO9yBEHpkIZoxhVwSXE+NkL7IeRRZCHRQoXhDEdadgMCX2m0iLtFJQnJxCphpJic42qmQnQN7g0eI/uLEpMbLavILpU4KWtZlV/OxnShWDM0pErzCsTnn2dnJJGJGnOj1vNvnExT2OJuWOJQIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://open.spotify.com/*"
+      ],
+      "js": [
+        "player.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

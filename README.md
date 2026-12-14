@@ -115,4 +115,4 @@ PYTHON_BIN=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
 
 [竖屏](docs/previews/home.png) · [语音](docs/previews/listening.png) · [设置](docs/previews/settings.png) · [Hermes 实际回复](docs/previews/hermes.png)
 
-2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、46 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。已禁用桌面点击验证系统媒体播放和暂停，并用合成中文音频测试 OpenAI 转写。未实测真实锁屏、切歌、真实家庭写入、Tailscale 登录或远场人声转写。
+2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、47 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。已禁用桌面点击验证系统媒体播放和暂停，并用合成中文音频测试 OpenAI 转写。未实测真实锁屏、切歌、真实家庭写入、Tailscale 登录或远场人声转写。

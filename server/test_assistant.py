@@ -178,3 +178,15 @@ class TestActions(TestCase):
                 t.call("family_spotify", {"action":"pause"})
                 self.assertIn("未执行",t.finish("播放器没响应。"))
             run.assert_not_called()
+
+    def test_pause_polite_and_repeated_requests(self):
+        with patch.object(tools, "dispatch",return_value="已暂停") as run:
+            for text in ("你可以停止吗？", "停下停下", "停，停，停！", "停一下停一下", "可以把音乐暂停一下吗？",
+                         "你能暂停播放吗", "暂停一下音乐", "暂停一下 Spotify", "请暂停播放音乐。",
+                         "麻烦你停一下吧", "能不能帮我把音乐停掉？", "你现在可以暂停了吗"):
+                self.assertEqual(self.turn(text).call("family_spotify", {"action":"pause"}),"已暂停",text)
+            run.reset_mock()
+            for text in ("不要暂停", "你暂停了吗？", "你停止了吗", "音乐暂停了吗", "停止了吗", "能听到吗",
+                         "可以不要暂停吗？", "你可以停止下载吗", "停止录音", "暂停播放吗？", "正在播放吗", "你停过吗"):
+                self.turn(text).call("family_spotify", {"action":"pause"})
+            run.assert_not_called()

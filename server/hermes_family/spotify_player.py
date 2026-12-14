@@ -39,18 +39,30 @@ BUTTONS = {
 }
 
 
+def _pause_request(phrase):
+    """Allow polite requests and repetitions, while keeping state questions inert."""
+    polite = re.match(r"^(?:你)?(?:现在)?(?:能不能|可不可以|可以|能|方便)", phrase)
+    if polite:
+        phrase = phrase[polite.end():]
+        phrase = re.sub(r"(?:了)?(?:吗|么|嘛)?[？?]?$", "", phrase)
+    phrase = re.sub(r"^(?:帮我|给我|麻烦你)?(?:把|让)?", "", phrase)
+    if phrase in ("别放了","不要再放了","停止过播放"):
+        return True
+    phrase = re.sub(r"(?:一下)?(?:吧|好吗[？?]?)?$", "", phrase)
+    phrase = re.sub(r"^(?:spotify|音乐|歌曲|这首歌)", "", phrase)
+    phrase = re.sub(r"(?:播放)?(?:音乐|歌曲|spotify|这首歌)$", "", phrase)
+    return bool(re.fullmatch(r"(?:(?:停止|暂停|停)(?:播放|一下|下来|下|掉|一停)?){1,4}|stop|pause", phrase))
+
+
 def requested_action(text):
     """Authorize only a clear transport instruction matching the tool request."""
     short = re.sub(r"[，。！!,\s]", "", text.lower())
     short = re.sub(r"^(?:你好)?(?:小[墨莫默沫末磨])?(?:那你|那就|请你|请)?(?:帮我|给我|麻烦你)?"
                    r"(?:用|把|让|在)?(?:spotify)?", "", short)
-    if re.fullmatch(r"(?:(?:音乐|歌曲)?(?:停一下|停下来|停下|停|暂停|停止|停止过播放)|"
-                    r"(?:停止|暂停)(?:播放)?(?:音乐|歌曲|spotify)?|别放了|不要再放了|"
-                    r"(?:你)?现在(?:可以|能)?(?:暂停|停止|停下来)了|stop)(?:一下|吧)?", short):
+    if _pause_request(short):
         return "pause"
     for action, pattern in (
         ("play", r"(?:(?:继续|恢复|开始)?播放|放(?:点|首|一首)?|继续|恢复|play)(?:音乐|歌曲|歌|spotify)?"),
-        ("pause", r"pause(?:spotify)?"),
         ("previous", r"(?:(?:切到|切换到|回到|播放)?上一首(?:歌)?|previous)"),
         ("next", r"(?:(?:切到|切换到|换到|播放)?下一首(?:歌)?|换一首|切歌|next)"),
     ):

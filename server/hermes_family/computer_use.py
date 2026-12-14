@@ -4,9 +4,29 @@ The host exposes only purpose-specific actions. It never accepts an arbitrary
 target, screenshot, element index, input string or coordinates from the model.
 """
 from contextlib import contextmanager
+import os
+import plistlib
+import subprocess
 from threading import Lock
 
 _lock = Lock()
+
+
+def screen_locked():
+    """Check this user's console only. An unavailable probe is inconclusive."""
+    try:
+        raw = subprocess.check_output(
+            ["/usr/sbin/ioreg", "-a", "-l", "-d", "1"],
+            stderr=subprocess.DEVNULL, timeout=1,
+        )
+        root = plistlib.loads(raw)
+        for user in root.get("IOConsoleUsers", []):
+            if user.get("kCGSSessionUserIDKey") == os.getuid() and user.get("kCGSSessionOnConsoleKey"):
+                return bool(user.get("CGSSessionScreenIsLocked", False))
+    except (OSError, subprocess.SubprocessError, ValueError, plistlib.InvalidFileException,
+            AttributeError, TypeError):
+        pass
+    return None
 
 
 @contextmanager

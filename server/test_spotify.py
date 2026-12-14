@@ -138,3 +138,24 @@ class HermesPlayerTests(unittest.TestCase):
         self.driver.list_windows.side_effect = [[self.window], [dict(self.window, window_id=33)]]
         self.assertEqual(self.request("play"), "unconfirmed")
         self.driver.click.assert_not_called()
+
+
+class DesktopStateTests(unittest.TestCase):
+    def test_lock_state_matches_active_user_only(self):
+        import os
+        profile = {"kCGSSessionUserIDKey":os.getuid(), "kCGSSessionOnConsoleKey":True}
+        other = dict(profile, kCGSSessionUserIDKey=os.getuid()+1, CGSSessionScreenIsLocked=True)
+        for user, expected in ((profile,False), (dict(profile, CGSSessionScreenIsLocked=True),True)):
+            data = plistlib.dumps({"IOConsoleUsers":[other,user]})
+            with patch.object(subprocess, "check_output", return_value=data):
+                self.assertIs(player.computer_use.screen_locked(), expected)
+        with patch.object(subprocess,"check_output",side_effect=OSError):
+            self.assertIsNone(player.computer_use.screen_locked())
+
+    @patch("hermes_family.spotify_player.web_id",return_value="com.google.Chrome.app."+"a"*32)
+    def test_locked_desktop_does_not_read_or_click_player(self,_):
+        with patch.object(player.computer_use,"screen_locked",return_value=True), \
+             patch.object(player.computer_use,"session") as session:
+            for action in ("play", "status"):
+                self.assertIn("解锁",player.control(action))
+            session.assert_not_called()

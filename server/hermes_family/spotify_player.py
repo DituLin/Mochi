@@ -40,7 +40,8 @@ BUTTONS = {
 def requested_action(text):
     """Authorize only a clear transport instruction matching the tool request."""
     short = re.sub(r"[，。！!,\s]", "", text.lower())
-    short = re.sub(r"^(?:请)?(?:帮我|给我|麻烦你)?(?:用|把|让|在)?(?:spotify)?", "", short)
+    short = re.sub(r"^(?:你好)?(?:小墨)?(?:那你|那就|请你|请)?(?:帮我|给我|麻烦你)?"
+                   r"(?:用|把|让|在)?(?:spotify)?", "", short)
     for action, pattern in (
         ("play", r"(?:(?:继续|恢复|开始)?播放|放(?:点|首|一首)?|继续|恢复|play)(?:音乐|歌曲|歌|spotify)?"),
         ("pause", r"(?:暂停(?:播放)?|停止播放|pause)(?:音乐|歌曲|spotify)?"),
@@ -116,6 +117,8 @@ def transport(driver, identifier, action):
 
 
 def web_result(identifier, action):
+    if computer_use.screen_locked():
+        return "locked"
     try:
         with computer_use.session() as driver:
             return transport(driver, identifier, action)
@@ -156,11 +159,12 @@ def control(action):
         "paused": "Spotify 网页版已暂停。",
         "sent": "已向 Spotify 网页版发送" + command + "指令。",
         "closed": "请先打开 Chrome 安装的 Spotify 网页应用。",
+        "locked": "Mac 已锁屏，小墨无法操作 Spotify 网页版。请先解锁 Mac，再试一次。",
         "absent": "未找到 Spotify 网页应用或桌面版。",
         "permission": "识别到 Spotify 网页应用。请在 Mac 的「隐私与安全性 → 辅助功能」中允许 CuaDriver。",
         "needs_driver": "请先配置 Hermes Computer Use 和 CuaDriver。",
         "ambiguous": "检测到多个 Spotify 窗口，请只保留一个播放器窗口。",
-        "missing": "没有找到 Spotify 播放控制栏，请检查网页是否已登录并载入歌曲。",
+        "missing": "当前读不到 Spotify 播放栏。请确认 Mac 已解锁，Spotify 网页应用已显示底部播放器。",
         "disabled": "Spotify 当前不允许这项操作。",
         "blocked": "Hermes 未能操作播放器，请检查 CuaDriver 状态和权限。",
     }.get(state, "Spotify 网页版未确认操作，请检查播放器。")

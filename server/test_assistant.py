@@ -158,3 +158,11 @@ class TestActions(TestCase):
             self.assertEqual(turn.call("family_spotify", {"action":"pause"}), "已暂停")
             self.assertEqual(turn.call("family_spotify", {"action":"status"}), "暂停中")
             self.assertEqual(run.call_count,3)
+
+    def test_spoken_request_to_play_a_song(self):
+        with patch.object(tools, "dispatch",return_value="播放中") as run:
+            for text in ("那你放首歌", "那你放一首歌吧", "小墨，播放音乐", "请帮我放点音乐"):
+                self.assertEqual(self.turn(text).call("family_spotify", {"action":"play"}), "播放中")
+            for text in ("那你别放歌", "小墨，播放音乐吗？", "那你放首歌叫 Bingo", "播放 Bingo 这首歌"):
+                self.turn(text).call("family_spotify", {"action":"play"})
+            self.assertEqual(run.call_count,4)

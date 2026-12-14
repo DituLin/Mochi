@@ -49,7 +49,7 @@ Mac Control MCP 通过本机标准输入输出通信。新增操作可在 `serve
 
 ## Spotify 网页应用
 
-支持 Chrome 在 Mac 上安装的独立 Spotify 网页应用（PWA）。保持该窗口打开并登录，确保底部播放器有可播放的内容。只打开 Chrome 的普通标签页时，这个适配器不会操作它。
+支持 Chrome 在 Mac 上安装的独立 Spotify 网页应用（PWA）。保持 Mac 桌面已解锁、该窗口打开并登录，确保底部播放器有可播放的内容。锁屏时小墨会提示先解锁，不会自动解除锁屏或稍后补播。只打开 Chrome 的普通标签页时，这个适配器不会操作它。
 
 在 Mac 上安装 Hermes 提供的 Computer Use 驱动，运行以下命令。授权时由机主确认 CuaDriver 的「辅助功能」和「屏幕与系统录音」。这些权限可以读取和操作桌面，授权前请核对系统提示中的应用身份。
 
@@ -111,4 +111,4 @@ PYTHON_BIN=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
 
 [竖屏](docs/previews/home.png) · [语音](docs/previews/listening.png) · [设置](docs/previews/settings.png) · [Hermes 实际回复](docs/previews/hermes.png)
 
-2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、37 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。未实测切歌、真实家庭写入、Tailscale 登录和云端录音转写。
+2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、40 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。未实测切歌、真实家庭写入、Tailscale 登录和云端录音转写。

@@ -1,0 +1,9 @@
+#!/bin/zsh
+set -eu
+base="${0:A:h}"
+export HERMES_HOME="${HERMES_HOME:-$HOME/.hermes-standalone}"
+export PYTHONDONTWRITEBYTECODE=1
+export HERMES_DISABLE_LAZY_INSTALLS=1
+export PYTHONPATH="$base:$HERMES_HOME/hermes-agent"
+python_bins=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
+exec "${MOCHI_PYTHON:-${python_bins[1]}}" "$base/bridge.py" "$@"

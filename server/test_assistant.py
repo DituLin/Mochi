@@ -166,3 +166,15 @@ class TestActions(TestCase):
             for text in ("那你别放歌", "小墨，播放音乐吗？", "那你放首歌叫 Bingo", "播放 Bingo 这首歌"):
                 self.turn(text).call("family_spotify", {"action":"play"})
             self.assertEqual(run.call_count,4)
+
+    def test_pause_variants_and_honest_rejection(self):
+        with patch.object(tools, "dispatch",return_value="已暂停") as run:
+            for text in ("停止过播放","你现在能停止了","暂停", "停一下", "停止", "别放了",
+                         "小莫，请暂停播放音乐。", "把音乐停下来", "停止播放歌曲"):
+                self.assertEqual(self.turn(text).call("family_spotify", {"action":"pause"}),"已暂停",text)
+            run.reset_mock()
+            for text in ("不要暂停", "你暂停了吗？", "暂停了", "别停止播放", "而意思你非暂停了", "暂停下载", "停止录音"):
+                t=self.turn(text)
+                t.call("family_spotify", {"action":"pause"})
+                self.assertIn("未执行",t.finish("播放器没响应。"))
+            run.assert_not_called()

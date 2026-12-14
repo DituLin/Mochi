@@ -8,7 +8,7 @@
 
 当前版本使用 Hermes 的 Python 环境（含提供 `mcp.server.MCPServer` 的 MCP SDK），家庭功能复用其 `plugins/weixin` 目录下的 `atrium_weixin_family`、`atrium_weixin_milk_query` 和 `atrium_weixin_iot_reply` 模块。这些外部模块和 Atrium 授权文件需要另行配置。Android 客户端可独立编译。
 
-可选的 `server/mochi.local.json` 支持 `member_alias` 和 `timezone` 两个字段。前者用于识别带称呼的奶量查询，后者填写 IANA 时区名称。省略时使用 Mac 的系统时区。此文件只保存在本机。
+可选的 `server/mochi.local.json` 支持 `member_alias`、`timezone` 和 `asr_daily_seconds`。分别用于识别奶量查询中的称呼、指定家庭 IANA 时区和限制每日云端转写时长。省略时区时使用 Mac 的系统时区。此文件只保存在本机。
 
 1. 将 APK 安装到手机，打开「小墨」。连接 USB 后可用 `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`。
 2. 在 Mac 上确认 Wi-Fi 地址。下例假定 Wi-Fi 使用 en0。也可以将 BIND 设为实际的局域网 IP。仅需模拟器时用 `server/mochi serve` 和 `adb reverse tcp:18792 tcp:18792`，手机端填 127.0.0.1。
@@ -27,8 +27,8 @@ test -n "$BIND" && echo "$BIND" && server/mochi serve --bind "$BIND"
 ## 语音、费用与隐私
 
 - 默认在手机上用 Vosk 中文模型识别唤醒词和对话，用 macOS 本地 Tingting 声音合成回答。没有常驻云端语音流。聊天和工具请求均使用 Hermes 配置的文本模型，按账户实际用量计费。APK 内没有 OpenAI 密钥。
-- 可选的 OpenAI 录音转写需要在 Mac 启动前设置 `MOCHI_ASR_DAILY_SECONDS` 为正整数，再打开 App 的「云端转写」。例如设置 180 表示全家每天最多提交 180 秒。默认 0。按家庭时区的日期计数，每次向上取整，失败请求保留已预扣秒数。这个上限只控制音频时长，不限制文本模型的费用。
-- 默认模型为 `gpt-transcribe`，可用 `MOCHI_ASR_MODEL` 指定兼容模型。参见 [OpenAI 录音转写文档](https://developers.openai.com/api/docs/guides/speech-to-text)。云端模式只发送主动聆听阶段的音频，每段最多 25 秒，唤醒阶段仍在本机。转写失败时关闭云端并提示用户。
+- 可选的 OpenAI 录音转写需在 Mac 的本地配置设置 `asr_daily_seconds` 为正整数，重启小墨服务，再打开 App 的「云端转写」。例如设置 180 表示全家每天最多提交 180 秒。默认 0。环境变量 `MOCHI_ASR_DAILY_SECONDS` 优先于本地配置。按家庭时区的日期计数，每次向上取整，失败请求保留已预扣秒数。这个上限只控制音频时长，不限制文本模型的费用。
+- 默认模型为 `gpt-transcribe`，可用 `MOCHI_ASR_MODEL` 指定兼容模型。参见 [OpenAI 录音转写文档](https://developers.openai.com/api/docs/guides/speech-to-text)。云端模式只发送主动聆听阶段的音频，每段最多 25 秒，唤醒阶段仍在本机。先说「你好小墨」，等出现「我在听」后再说指令，或点击麦克风后说话。唤醒词和指令在同一段里说完时仍由手机本地识别。转写失败时关闭云端并提示用户。
 - 所有配对设备共享会话和操作权限，语音识别不区分说话人。Hermes 使用最近 12 轮对话。一般聊天、工具请求及返回的观测结果可能发送给配置的文本模型。对于可本地识别的单笔奶量和当天或昨天的简短统计请求，服务保留本地回执，并从模型的后续历史中隐藏该轮内容。复杂问法、自由文本和可选云端转写不在此保护范围内。「私密」控制 Atrium 的电视展示，家人仍能看到小墨的聊天记录。
 
 ## Hermes 家庭工具
@@ -39,7 +39,7 @@ Android 只发送会话消息。Mac 上的小墨服务为每轮对话创建 Herm
 | --- | --- | --- |
 | Mac 存储 | Mac 还有多少空间 | 本机 Mac Control MCP |
 | 打开应用 | 打开计算器 | 同一 MCP，仅允许计算器、日历、音乐、Spotify 和 YouTube 首页 |
-| Spotify | 播放音乐、暂停音乐、上一首、下一首、Spotify 状态 | 同一 MCP 通过 Hermes Computer Use 操作当前播放队列 |
+| Spotify | 播放音乐、暂停音乐、上一首、下一首、Spotify 状态 | 同一 MCP 使用系统媒体会话和 Hermes Computer Use |
 | 服务状态 | Atrium 和 NAS 正常吗 | Atrium MCP |
 | 传感器 | 鱼缸水温、温湿度计湿度 | Atrium MCP |
 | 奶量统计 | 今日奶量、昨天奶量 | 已配置成员的 Atrium 读取接口 |
@@ -49,7 +49,11 @@ Mac Control MCP 通过本机标准输入输出通信。新增操作可在 `serve
 
 ## Spotify 网页应用
 
-支持 Chrome 在 Mac 上安装的独立 Spotify 网页应用（PWA）。保持 Mac 桌面已解锁、该窗口打开并登录，确保底部播放器有可播放的内容。锁屏时小墨会提示先解锁，不会自动解除锁屏或稍后补播。只打开 Chrome 的普通标签页时，这个适配器不会操作它。
+支持 Chrome 在 Mac 上安装的独立 Spotify 网页应用（PWA）。保持该窗口打开并登录，确保底部播放器有可播放的内容。只打开 Chrome 的普通标签页时，这个适配器不会操作它。
+
+如需在锁屏时继续控制当前队列，可用 `brew install media-control` 安装[系统媒体工具](https://formulae.brew.sh/formula/media-control)，然后重启服务。在解锁状态下先从独立网页应用播放一次，让它注册为 Mac 当前的媒体来源。Mac 需要保持唤醒。小墨查询当前媒体会话，播放和暂停指令下发前再次比对网页应用的标识和进程。工具控制的是当前媒体来源，在最后一次核对与发送之间，切换来源仍存在极短的竞争窗口。请避免同时操作其他播放器。收到指令后小墨会回读状态，不自动重试或切换播放器。
+
+如果系统当前媒体会话不属于 Spotify，锁屏时需先解锁才能使用网页窗口。切歌仍需要桌面可用。小墨不会更改锁屏设置、解锁或在解锁后补播。
 
 在 Mac 上安装 Hermes 提供的 Computer Use 驱动，运行以下命令。授权时由机主确认 CuaDriver 的「辅助功能」和「屏幕与系统录音」。这些权限可以读取和操作桌面，授权前请核对系统提示中的应用身份。
 
@@ -62,7 +66,7 @@ hermes computer-use doctor
 
 本机验证使用 Hermes 1.0.2 与 CuaDriver 0.52.0。若权限向导报告找不到 `/Applications/CuaDriver.app`，请检查 `hermes computer-use status` 显示的安装位置，使用同一份已签名的应用安装到「应用程序」，再重新运行向导。
 
-Mac Control MCP 调用 Hermes 原生 Computer Use 驱动，保留标准或限定权限模式。家庭模型只能请求播放状态、播放、暂停、上一首、下一首。实际操作还需匹配当前消息中的明确指令。控制器核对 Spotify 网页应用标识、进程和窗口，只读取该窗口的辅助功能控件，按播放栏按钮执行后台操作。它不会将桌面截图、窗口标题或控件列表发给文本模型，也不会发送全局按键或读取浏览器 Cookie。播放、暂停会回读按钮状态，切歌仅确认指令是否发出，不自动重复。
+当未找到合适的系统媒体会话或需要切歌时，Mac Control MCP 在桌面解锁时调用 Hermes 原生 Computer Use 驱动，保留标准或限定权限模式。家庭模型只能请求播放状态、播放、暂停、上一首、下一首。实际操作还需匹配当前消息中的明确指令。控制器核对 Spotify 网页应用标识、进程和窗口，只读取该窗口的辅助功能控件，按播放栏按钮执行后台操作。它不会将桌面截图、窗口标题或控件列表发给文本模型，也不会发送全局按键或读取浏览器 Cookie。播放、暂停会回读按钮状态，切歌仅确认指令是否发出，不自动重复。
 
 无需另接 Spotify API 或 OAuth。可用动作取决于当前网页按钮，不支持搜索点歌。已安装网页应用时始终优先使用它，关闭后会提示重新打开。仅在未安装网页应用时才尝试已安装的 Spotify 桌面版（需允许自动化）。
 
@@ -111,4 +115,4 @@ PYTHON_BIN=("$HERMES_HOME"/installs/*/environments/*/venv/bin/python(Nom))
 
 [竖屏](docs/previews/home.png) · [语音](docs/previews/listening.png) · [设置](docs/previews/settings.png) · [Hermes 实际回复](docs/previews/hermes.png)
 
-2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、40 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。未实测切歌、真实家庭写入、Tailscale 登录和云端录音转写。
+2026-12-14 的开发版输出在 `dist/Mochi-0.1.0-debug.apk`，签名方案 v2。3 个 JVM 测试、3 个 Android 设备测试、46 个 Python 测试和 1 个 Go 测试通过。Android Lint 报告 0 个错误、16 个警告，包含自定义证书校验、依赖版本和 Kotlin 扩展建议。正式开放跨网访问前仍建议复核配对协议和设备存储。Mac 上通过真实 Hermes 会话验证了 Spotify 网页播放器的播放和暂停，最终恢复暂停。已禁用桌面点击验证系统媒体播放和暂停，并用合成中文音频测试 OpenAI 转写。未实测真实锁屏、切歌、真实家庭写入、Tailscale 登录或远场人声转写。

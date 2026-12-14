@@ -1,4 +1,6 @@
 """Fixed Spotify transport commands for the Chrome web app or the native Mac app."""
+import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -40,11 +42,15 @@ BUTTONS = {
 def requested_action(text):
     """Authorize only a clear transport instruction matching the tool request."""
     short = re.sub(r"[，。！!,\s]", "", text.lower())
-    short = re.sub(r"^(?:你好)?(?:小墨)?(?:那你|那就|请你|请)?(?:帮我|给我|麻烦你)?"
+    short = re.sub(r"^(?:你好)?(?:小[墨莫默沫末磨])?(?:那你|那就|请你|请)?(?:帮我|给我|麻烦你)?"
                    r"(?:用|把|让|在)?(?:spotify)?", "", short)
+    if re.fullmatch(r"(?:(?:音乐|歌曲)?(?:停一下|停下来|停下|停|暂停|停止|停止过播放)|"
+                    r"(?:停止|暂停)(?:播放)?(?:音乐|歌曲|spotify)?|别放了|不要再放了|"
+                    r"(?:你)?现在(?:可以|能)?(?:暂停|停止|停下来)了|stop)(?:一下|吧)?", short):
+        return "pause"
     for action, pattern in (
         ("play", r"(?:(?:继续|恢复|开始)?播放|放(?:点|首|一首)?|继续|恢复|play)(?:音乐|歌曲|歌|spotify)?"),
-        ("pause", r"(?:暂停(?:播放)?|停止播放|pause)(?:音乐|歌曲|spotify)?"),
+        ("pause", r"pause(?:spotify)?"),
         ("previous", r"(?:(?:切到|切换到|回到|播放)?上一首(?:歌)?|previous)"),
         ("next", r"(?:(?:切到|切换到|换到|播放)?下一首(?:歌)?|换一首|切歌|next)"),
     ):
@@ -116,7 +122,90 @@ def transport(driver, identifier, action):
     return "unconfirmed"
 
 
+MEDIA_CLI = next((f"{base}/bin/media-control" for base in ("/opt/homebrew","/usr/local")
+                  if Path(base, "bin/media-control").is_file()), None)
+
+
+def _media(*args):
+    # A fixed executable and no inherited API credentials or browser profile.
+    env = {"LC_ALL":"C", "HOME":os.fspath(Path.home()), "PATH":"/usr/bin:/bin:/opt/homebrew/bin"}
+    return subprocess.run([MEDIA_CLI, *args], capture_output=True, env=env,
+                          timeout=1.5, check=True).stdout
+
+
+def media_info():
+    if not MEDIA_CLI:
+        return None
+    try:
+        data = json.loads(_media("get", "--no-artwork", "--allow-missing-title"))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if not isinstance(data, dict) or type(data.get("playing")) is not bool:
+        return None
+    return {key:data.get(key) for key in ("bundleIdentifier", "processIdentifier", "playing", "supportedCommands")}
+
+
+def media_command(action):
+    if action not in ("play", "pause"):
+        raise ValueError("Not a media transport command")
+    _media(action)
+
+
+def media_result(identifier, action):
+    """Use the active Now Playing session only when it belongs to this Spotify PWA.
+
+    None allows a desktop fallback before sending anything. After dispatch the
+    result is always terminal, including timeouts and uncertain state changes.
+    """
+    if not identifier or action not in ("play", "pause", "status"):
+        return None
+    info = media_info()
+    if not info or info["bundleIdentifier"] != identifier:
+        return None
+    pid = info["processIdentifier"]
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    def same_session(current):
+        return current and current["bundleIdentifier"] == identifier and current["processIdentifier"] == pid
+
+    if action == "status":
+        return "playing" if info["playing"] else "paused"
+    wanted = action == "play"
+    success = "playing" if wanted else "paused"
+    if info["playing"] == wanted:
+        return success
+    # The CLI sends to the active session. Recheck identity immediately before
+    # delivery. Never use a toggle or a generic media key.
+    current = media_info()
+    if not same_session(current):
+        return "changed"
+    if current["playing"] == wanted:
+        return success
+    command_id = 0 if wanted else 1
+    if not any(c.get("id")==command_id and c.get("enabled") is True
+               for c in current.get("supportedCommands") or []):
+        return None
+    try:
+        media_command(action)
+    except (OSError, subprocess.SubprocessError):
+        return "unconfirmed"
+    deadline = time.monotonic() + 3.5
+    for _ in range(12):
+        time.sleep(.22)
+        current = media_info()
+        if not same_session(current):
+            return "unconfirmed"
+        if current["playing"] == wanted:
+            return success
+        if time.monotonic() >= deadline:
+            break
+    return "unconfirmed"
+
+
 def web_result(identifier, action):
+    state = media_result(identifier, action)
+    if state is not None:
+        return state
     if computer_use.screen_locked():
         return "locked"
     try:
@@ -159,7 +248,8 @@ def control(action):
         "paused": "Spotify 网页版已暂停。",
         "sent": "已向 Spotify 网页版发送" + command + "指令。",
         "closed": "请先打开 Chrome 安装的 Spotify 网页应用。",
-        "locked": "Mac 已锁屏，小墨无法操作 Spotify 网页版。请先解锁 Mac，再试一次。",
+        "locked": "Mac 已锁屏，当前没有可用于此操作的 Spotify 媒体会话。请解锁后再试。",
+        "changed": "当前媒体应用已切换，未执行操作。",
         "absent": "未找到 Spotify 网页应用或桌面版。",
         "permission": "识别到 Spotify 网页应用。请在 Mac 的「隐私与安全性 → 辅助功能」中允许 CuaDriver。",
         "needs_driver": "请先配置 Hermes Computer Use 和 CuaDriver。",

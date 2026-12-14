@@ -153,9 +153,43 @@ class DesktopStateTests(unittest.TestCase):
             self.assertIsNone(player.computer_use.screen_locked())
 
     @patch("hermes_family.spotify_player.web_id",return_value="com.google.Chrome.app."+"a"*32)
-    def test_locked_desktop_does_not_read_or_click_player(self,_):
+    @patch("hermes_family.spotify_player.media_info",return_value=None)
+    def test_locked_desktop_does_not_read_or_click_player(self,info,app):
         with patch.object(player.computer_use,"screen_locked",return_value=True), \
              patch.object(player.computer_use,"session") as session:
             for action in ("play", "status"):
                 self.assertIn("解锁",player.control(action))
             session.assert_not_called()
+
+
+class MediaTests(unittest.TestCase):
+    def setUp(self):
+        self.id = "com.google.Chrome.app." + "b"*32
+        self.paused = {"bundleIdentifier":self.id, "processIdentifier":22, "playing":False,
+                       "supportedCommands":[{"id":0,"enabled":True},{"id":1,"enabled":True}]}
+        self.playing = dict(self.paused, playing=True)
+
+    def test_locked_session_plays_only_spotify_and_reads_back(self):
+        with patch.object(player.computer_use,"screen_locked",return_value=True), \
+                patch.object(player,"media_info",side_effect=[self.paused,self.paused,self.playing]), \
+                patch.object(player,"media_command") as send:
+            self.assertEqual(player.web_result(self.id,"play"),"playing")
+            send.assert_called_once_with("play")
+
+    def test_wrong_player_or_changed_target_never_receives_action(self):
+        other = dict(self.paused,bundleIdentifier="com.google.Chrome")
+        for reads in ([other], [None], [self.paused,other], [self.paused,dict(self.paused,processIdentifier=23)]):
+            with patch.object(player,"media_info",side_effect=reads), patch.object(player,"media_command") as send:
+                self.assertNotEqual(player.media_result(self.id,"play"),"playing")
+                send.assert_not_called()
+
+    def test_already_paused_does_not_toggle(self):
+        with patch.object(player,"media_info",return_value=self.paused),patch.object(player,"media_command") as send:
+            self.assertEqual(player.media_result(self.id,"pause"),"paused")
+            send.assert_not_called()
+
+    @patch("hermes_family.spotify_player.time.sleep")
+    def test_no_repeat_on_uncertain_result(self, _):
+        with patch.object(player,"media_info",return_value=self.playing),patch.object(player,"media_command") as send:
+            self.assertEqual(player.media_result(self.id,"pause"),"unconfirmed")
+            send.assert_called_once_with("pause")

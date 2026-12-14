@@ -65,7 +65,8 @@ class TestCloud(unittest.TestCase):
             home = Household(Path(temp), None)
             self.addCleanup(home.db.close)
             audio = base64.b64encode(bytes(32000)).decode()
-            with patch.dict(os.environ, {}, clear=True), patch("bridge.openai_text",return_value="测试") as api:
+            with patch.dict(os.environ, {}, clear=True), patch("household_config.settings",{}), \
+                    patch("bridge.openai_text",return_value="测试") as api:
                 with self.assertRaises(PermissionError):
                     transcribe(home, audio)
                 api.assert_not_called()
@@ -77,3 +78,12 @@ class TestCloud(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     transcribe(home, audio)
                 self.assertEqual(api.call_count, 1)
+
+    def test_local_daily_cap_setting_can_be_disabled(self):
+        import bridge, os
+        from unittest.mock import patch
+        with patch.dict(os.environ,{},clear=True):
+            self.assertEqual(bridge.asr_limit({}),0)
+            self.assertEqual(bridge.asr_limit({"asr_daily_seconds":1800}),1800)
+            os.environ["MOCHI_ASR_DAILY_SECONDS"]="0"
+            self.assertEqual(bridge.asr_limit({"asr_daily_seconds":1800}),0)

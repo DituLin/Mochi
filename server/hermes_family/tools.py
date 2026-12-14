@@ -154,10 +154,12 @@ class Turn:
             name=="family_spotify" and args["action"]!="status")
         if effect and (self.read_only or self.day or (self.event and name != "family_record_feeding")):
             return "该请求不授权此操作。"
-        if effect and not self.event and re.search(r"不要|别|取消|不用|禁止|无需|不想|不要再|不需要|有没有|吗[？?。]?$",self.text):
-            return "未执行操作，请先确认用户意愿。"
         if name == "family_spotify" and effect and spotify_player.requested_action(self.text) != args["action"]:
-            return "没有操作播放器。请明确说播放音乐、暂停音乐、上一首或下一首。"
+            if not self.player_receipt:
+                self.player_receipt = "没有听清播放指令，未执行操作。请说「暂停音乐」或「继续播放」。"
+            return self.player_receipt
+        if effect and name != "family_spotify" and not self.event and re.search(r"不要|别|取消|不用|禁止|无需|不想|不要再|不需要|有没有|吗[？?。]?$",self.text):
+            return "未执行操作，请先确认用户意愿。"
         key = (name, tuple(sorted(args.items())))
         with self.lock:
             if key in self.results:

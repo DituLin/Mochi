@@ -24,6 +24,10 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 
+def asr_limit(settings):
+    return max(0, int(os.getenv("MOCHI_ASR_DAILY_SECONDS", settings.get("asr_daily_seconds", 0))))
+
+
 def openai_text(wav):
     from hermes_cli.runtime_provider import resolve_runtime_provider
     from openai import OpenAI
@@ -31,13 +35,16 @@ def openai_text(wav):
     runtime = resolve_runtime_provider(requested="openai-api", target_model=model)
     with OpenAI(api_key=runtime["api_key"], base_url="https://api.openai.com/v1",
                 max_retries=0, timeout=20) as api:
+        hints = (dict(languages=["zh"], keywords=["小墨","Spotify","Atrium","Hermes"],
+                      prompt="普通话家庭对话，偶尔使用英文应用名称。保留原句的否定词、数字和单位。")
+                 if model == "gpt-transcribe" else dict(language="zh"))
         return api.audio.transcriptions.create(model=model, file=("speech.wav", wav, "audio/wav"),
-                                               language="zh").text.strip()
+                                               **hints).text.strip()
 
 
 def transcribe(home, encoded):
-    from household_config import TIME_ZONE
-    cap = int(os.getenv("MOCHI_ASR_DAILY_SECONDS", "0"))
+    from household_config import TIME_ZONE, settings
+    cap = asr_limit(settings)
     pcm = base64.b64decode(encoded, validate=True)
     if len(pcm)%2 or not 3200 <= len(pcm) <= 800000:
         raise ValueError
@@ -185,7 +192,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/speech":
                 result = {"wav": speech(body["text"])}
             elif self.path == "/history":
-                result = {"messages": home.history(), "cloud": int(os.getenv("MOCHI_ASR_DAILY_SECONDS","0"))>0}
+                from household_config import settings
+                result = {"messages": home.history(), "cloud": asr_limit(settings)>0}
             elif self.path == "/chat":
                 result = {"answer": home.chat(body["id"], body["text"])}
             else:

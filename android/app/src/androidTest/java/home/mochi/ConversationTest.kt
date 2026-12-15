@@ -27,7 +27,7 @@ class ConversationTest {
         }
         try {
             await("connect") { a.online }
-            test.runOnMainSync { a.wake=true; a.sound=true; a.cloud=false; a.save() }
+            test.runOnMainSync { a.wake=true; a.sound=true; a.engine=Asr.PHONE; a.save() }
             await("start mic") { a.listening }
             test.runOnMainSync { a.heard("你好小莫",true) }
             await("wake") { a.phase==Phase.Listening }

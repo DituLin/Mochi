@@ -1,5 +1,6 @@
 """Single-household HTTPS bridge. Credentials and chat history stay in the state directory."""
 import argparse
+import asr_worker
 import io
 import wave
 import base64
@@ -179,11 +180,13 @@ class Handler(BaseHTTPRequestHandler):
             authorized = home.valid(self.headers.get("Authorization", "").removeprefix("Bearer "))
             if self.path != "/pair" and not authorized:
                 raise PermissionError
-            if not 0 <= length <= (1100000 if self.path == "/transcribe" else 32768):
+            if not 0 <= length <= (1100000 if self.path in ("/transcribe", "/transcribe/local") else 32768):
                 raise ValueError
             body = json.loads(self.rfile.read(length))
             if self.path == "/pair":
                 result = {"verified": proof(home.pair(body["proof"]), "verified")}
+            elif self.path == "/transcribe/local":
+                result = {"text": asr_worker.transcribe_local(body["pcm"])}
             elif self.path == "/transcribe":
                 try:
                     result = {"text": transcribe(home, body["pcm"])}
@@ -193,7 +196,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"wav": speech(body["text"])}
             elif self.path == "/history":
                 from household_config import settings
-                result = {"messages": home.history(), "cloud": asr_limit(settings)>0}
+                result = {"messages": home.history(), "cloud": asr_limit(settings)>0,
+                          "localAsr": asr_worker.available()}
             elif self.path == "/chat":
                 result = {"answer": home.chat(body["id"], body["text"])}
             else:

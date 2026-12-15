@@ -4,6 +4,8 @@
 
 ## 安装与配对
 
+当前开发版 0.2.0 包含新的[语音方案、Mac 本地安装和实测报告](docs/voice.md)。
+
 这是 Android 9 以上的开发测试版。在项目目录中执行以下步骤。首次使用以家庭局域网为准，Mac 和手机连接同一可信 Wi-Fi。服务端依赖 Hermes standalone 和 Atrium 适配器。仓库不包含用户配置、家庭档案或密钥。
 
 当前版本使用 Hermes 的 Python 环境（含提供 `mcp.server.MCPServer` 的 MCP SDK），家庭功能复用其 `plugins/weixin` 目录下的 `atrium_weixin_family`、`atrium_weixin_milk_query` 和 `atrium_weixin_iot_reply` 模块。这些外部模块和 Atrium 授权文件需要另行配置。Android 客户端可独立编译。
@@ -26,9 +28,9 @@ test -n "$BIND" && echo "$BIND" && server/mochi serve --bind "$BIND"
 
 ## 语音、费用与隐私
 
-- 默认在手机上用 Vosk 中文模型识别唤醒词和对话，用 macOS 本地 Tingting 声音合成回答。没有常驻云端语音流。聊天和工具请求均使用 Hermes 配置的文本模型，按账户实际用量计费。APK 内没有 OpenAI 密钥。
-- 可选的 OpenAI 录音转写需在 Mac 的本地配置设置 `asr_daily_seconds` 为正整数，重启小墨服务，再打开 App 的「云端转写」。例如设置 180 表示全家每天最多提交 180 秒。默认 0。环境变量 `MOCHI_ASR_DAILY_SECONDS` 优先于本地配置。按家庭时区的日期计数，每次向上取整，失败请求保留已预扣秒数。这个上限只控制音频时长，不限制文本模型的费用。
-- 默认模型为 `gpt-transcribe`，可用 `MOCHI_ASR_MODEL` 指定兼容模型。参见 [OpenAI 录音转写文档](https://developers.openai.com/api/docs/guides/speech-to-text)。云端模式只发送主动聆听阶段的音频，每段最多 25 秒，唤醒阶段仍在本机。先说「你好小墨」，等出现「我在听」后再说指令，或点击麦克风后说话。唤醒词和指令在同一段里说完时仍由手机本地识别。转写失败时关闭云端并提示用户。
+- 手机用 Zipformer 识别唤醒词，Silero VAD 断句。对话默认优先 Mac 本地 Qwen3-ASR 1.7B，也可选择手机 SenseVoice 或 OpenAI 云端，用 macOS 本地 Tingting 声音合成回答。没有常驻云端语音流。聊天和工具请求均使用 Hermes 配置的文本模型，按账户实际用量计费。APK 内没有 OpenAI 密钥。
+- 可选的 OpenAI 录音转写需在 Mac 的本地配置设置 `asr_daily_seconds` 为正整数，重启小墨服务，再选择 App 的「OpenAI 云端」。例如设置 180 表示全家每天最多提交 180 秒。默认 0。环境变量 `MOCHI_ASR_DAILY_SECONDS` 优先于本地配置。按家庭时区的日期计数，每次向上取整，失败请求保留已预扣秒数。这个上限只控制音频时长，不限制文本模型的费用。
+- 默认模型为 `gpt-transcribe`，可用 `MOCHI_ASR_MODEL` 指定兼容模型。参见 [OpenAI 录音转写文档](https://developers.openai.com/api/docs/guides/speech-to-text)。云端模式只发送主动聆听阶段的音频，每段最多 25 秒，唤醒阶段仍在本机。先说「你好小墨」，等出现「我在听」后再说指令，或点击麦克风后说话。唤醒词和指令可连说。唤醒词尾音可能包含在对话片段中。转写失败时显示错误，不自动重发。
 - 所有配对设备共享会话和操作权限，语音识别不区分说话人。Hermes 使用最近 12 轮对话。一般聊天、工具请求及返回的观测结果可能发送给配置的文本模型。对于可本地识别的单笔奶量和当天或昨天的简短统计请求，服务保留本地回执，并从模型的后续历史中隐藏该轮内容。复杂问法、自由文本和可选云端转写不在此保护范围内。「私密」控制 Atrium 的电视展示，家人仍能看到小墨的聊天记录。
 
 ## Hermes 家庭工具
@@ -100,7 +102,7 @@ python3 model.py
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-Vosk Android 0.3.75 来自 Maven Central。中文模型取自[公开镜像](https://huggingface.co/guloooovoooo/vosk-model-small-cn)，提取前校验本次固定的 SHA-256，只复制列出的数据文件。镜像哈希用于复现本次构建，未与官方压缩包交叉核验。生成的模型、测试音频和 ARM64 库未放入 Git。正式分发前应核对模型来源、许可和签名。
+Android 转写、唤醒和断句使用 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 2.0.4。用 Python 3.11 以上运行 model.py，按固定 SHA-256 校验下载的 AAR 和模型包。生成的模型、测试音频和 ARM64 库未放入 Git。正式分发前应核对模型来源、许可和签名。
 
 ## 测试边界
 

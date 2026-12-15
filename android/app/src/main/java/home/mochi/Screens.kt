@@ -238,9 +238,23 @@ private fun Settings(a:MainActivity) {
             }) { Text("登录 Tailscale") }
             HorizontalDivider(color=Line)
             Text("语音与陪伴",color=Lilac,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=20.dp,bottom=5.dp))
-            Option("你好小墨","前台离线唤醒，长按小墨可静音",a.wake,change=a::toggleWake)
-            Option("云端转写",if(a.cloudAllowed) "主动对话的录音交给 OpenAI，可能产生费用" else "Mac 未开放，默认在手机上识别", a.cloud && a.cloudAllowed,enabled=a.cloudAllowed) {
-                if(a.cloudAllowed) { a.cloud=!a.cloud; a.save() }
+            Option("你好小墨","也可说「小墨小墨」或 Hey Mochi，长按小墨可静音",a.wake,change=a::toggleWake)
+            Text("对话转写",color=Lilac,fontWeight=FontWeight.Bold)
+            val current=activeAsr(a.engine,a.macAllowed,a.cloudAllowed)
+            for ((mode,title,note) in listOf(
+                Triple(Asr.MAC,"家庭服务器",if(a.macAllowed) "Mac 本地 Qwen3-ASR，录音只发给家庭服务" else "Mac 转写未连接"),
+                Triple(Asr.PHONE,"手机离线","SenseVoice，录音留在手机上"),
+                Triple(Asr.CLOUD,"OpenAI 云端",if(a.cloudAllowed) "主动对话录音经 Mac 上传，按量付费" else "Mac 未开放云端转写")
+            )) {
+                val enabled=activeAsr(mode,a.macAllowed,a.cloudAllowed)==mode
+                Row(Modifier.fillMaxWidth().clickable(enabled=enabled){ a.engine=mode; a.save() }.padding(vertical=10.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title,color=if(enabled) Pearl else Muted)
+                        Text(note,color=Muted,fontSize=13.sp)
+                    }
+                    RadioButton(current==mode,{ a.engine=mode; a.save() },enabled=enabled)
+                }
             }
             Option("语音朗读","使用 Mac 本地中文声音",a.sound) { a.sound=!a.sound; a.save() }
             Option("充电常亮","闲置时小墨会打盹",a.alwaysOn) { a.alwaysOn=!a.alwaysOn; a.save() }

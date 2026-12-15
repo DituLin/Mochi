@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
     var login by mutableStateOf("")
     private var tailJob: Job? = null
     var cloudAllowed by mutableStateOf(false)
-    var cloud by mutableStateOf(false)
+    var macAllowed by mutableStateOf(false)
+    var engine by mutableStateOf(Asr.MAC)
     var sound by mutableStateOf(true)
     var peach by mutableStateOf(false)
     var alwaysOn by mutableStateOf(true)
@@ -49,7 +50,7 @@ class MainActivity : ComponentActivity() {
     private var playback: MediaPlayer? = null
     private var audio: Job? = null
     private var revision = 0
-    private val speech by lazy { Voice(this, ::heard, { listening = it }, {
+    private val speech by lazy { Voice(this, ::onWake, { listening = it }, {
         error = "麦克风或离线识别不可用，请检查权限"
         wake = false
         phase = Phase.Rest
@@ -67,7 +68,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle=androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         wake = prefs.getBoolean("wake",false) && permitted()
-        cloud = prefs.getBoolean("cloud",false)
+        engine = Asr.entries.firstOrNull { it.name==prefs.getString("engine",null) } ?:
+            if(prefs.getBoolean("cloud",false)) Asr.CLOUD else Asr.MAC
         sound = prefs.getBoolean("sound",true)
         peach = prefs.getBoolean("peach",false)
         alwaysOn = prefs.getBoolean("always",true)
@@ -148,7 +150,7 @@ class MainActivity : ComponentActivity() {
         currentCoroutineContext().ensureActive()
         if (version != revision) return
         online = rows.isSuccess
-        rows.onSuccess { messages = it; cloudAllowed = bridge.cloudAvailable }.onFailure { if(it is BridgeError) error=it.message.orEmpty() }
+        rows.onSuccess { messages = it; cloudAllowed = bridge.cloudAvailable; macAllowed = bridge.localAvailable }.onFailure { if(it is BridgeError) error=it.message.orEmpty() }
     }
 
     fun pair(host: String, code: String) {
@@ -159,7 +161,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { bridge.pair(host,code) }
-                cloud = false
+                engine = Asr.MAC
                 save()
                 refresh()
                 show(Screen.Home)
@@ -170,7 +172,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun save() {
-        prefs.edit().putBoolean("cloud",cloud).putBoolean("sound",sound).putBoolean("wake",wake)
+        prefs.edit().putString("engine",engine.name).remove("cloud").putBoolean("sound",sound).putBoolean("wake",wake)
             .putBoolean("peach",peach).putBoolean("always",alwaysOn).apply()
         updateScreen()
         if (!sound && phase==Phase.Speaking) rest()
@@ -185,7 +187,7 @@ class MainActivity : ComponentActivity() {
     private fun permitted() = checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
     private fun syncMic() {
         speech.enable(foreground && page==Screen.Home && permitted() &&
-            (phase==Phase.Listening || (wake && phase!=Phase.Thinking)), cloud && cloudAllowed && phase==Phase.Listening)
+            (phase==Phase.Listening || (wake && bridge.paired && pending==null && phase!=Phase.Thinking)), phase==Phase.Listening)
     }
     private fun touch() {
         lastActivity=SystemClock.elapsedRealtime()
@@ -265,32 +267,49 @@ class MainActivity : ComponentActivity() {
             permission.launch(Manifest.permission.RECORD_AUDIO)
         } else startListening()
     }
+    private fun onWake() {
+        if (!foreground || page!=Screen.Home || !wake || pending!=null || !bridge.paired) {
+            speech.enable(false)
+            return
+        }
+        startListening()
+    }
     private fun transcribe(pcm: ByteArray) {
+        if(phase!=Phase.Listening || pcm.isEmpty()) { rest(); return }
+        val selected=activeAsr(engine,macAllowed,cloudAllowed)
         phase=Phase.Thinking
         caption="正在转成文字…"
         syncMic()
         lifecycleScope.launch {
-            val text=runCatching { withContext(Dispatchers.IO) { bridge.transcribe(pcm) } }.getOrNull()
-            rest()
+            val raw=try {
+                if(selected==Asr.PHONE) speech.offline(pcm)
+                else withContext(Dispatchers.IO) { bridge.transcribe(pcm,selected) }
+            } catch(e:CancellationException) { throw e }
+              catch(e:Exception) { null }
             caption=""
+            rest()
             if(!foreground || page!=Screen.Home) return@launch
-            if(text.isNullOrBlank() || text.length>4096) {
-                error="云端转写失败或已达上限，已切回离线识别"
-                cloud=false
-                save()
-            } else send(text)
+            if(raw==null) {
+                error=when(selected) {
+                    Asr.MAC -> "Mac 转写暂不可用，请重试或选择手机离线"
+                    Asr.CLOUD -> "OpenAI 转写失败，请检查额度或选择本地转写"
+                    Asr.PHONE -> "手机转写失败，请重试"
+                }
+                return@launch
+            }
+            val text=wakeCommand(raw) ?: raw.trim()
+            if(text.isBlank()) startListening()
+            else if(text.length<=4096) send(text)
         }
     }
     internal fun heard(raw: String, complete: Boolean) {
-        val command = wakeCommand(raw)
-        if (phase!=Phase.Listening) {
-            if (!wake || command==null || !bridge.paired || pending!=null) return
-            if (!complete) return
-            startListening()
+        if(!complete) return
+        if(phase!=Phase.Listening) {
+            if(wakeCommand(raw)==null) return
+            onWake()
         }
-        touch()
-        caption = command ?: raw
-        if(complete && caption.isNotBlank()) send(caption)
+        val text=wakeCommand(raw) ?: raw
+        if(phase==Phase.Listening && text.isNotBlank()) send(text)
     }
     fun send(text: String) {
         if (phase==Phase.Thinking || text.isBlank() || text.length>4096) return

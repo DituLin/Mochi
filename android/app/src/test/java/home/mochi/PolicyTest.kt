@@ -21,3 +21,16 @@ class PolicyTest {
         assertEquals("https://10.0.2.2:9000",serverUrl("10.0.2.2:9000"))
     }
 }
+
+class VoicePolicyTest {
+    @Test fun routingNeverUpgradesToCloud() {
+        assertEquals(Asr.PHONE,activeAsr(Asr.MAC,false,true))
+        assertEquals(Asr.PHONE,activeAsr(Asr.CLOUD,true,false))
+        assertEquals(Asr.MAC,activeAsr(Asr.MAC,true,true))
+        assertEquals(Asr.PHONE,activeAsr(Asr.PHONE,true,true))
+    }
+    @Test fun preserveSpacesAndNegation() {
+        assertEquals("播放 Hello World",wakeCommand("Hey Mochi, 播放 Hello World"))
+        assertEquals("不要播放音乐",wakeCommand("小墨小墨，不要播放音乐。"))
+    }
+}

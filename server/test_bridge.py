@@ -87,3 +87,16 @@ class TestCloud(unittest.TestCase):
             self.assertEqual(bridge.asr_limit({"asr_daily_seconds":1800}),1800)
             os.environ["MOCHI_ASR_DAILY_SECONDS"]="0"
             self.assertEqual(bridge.asr_limit({"asr_daily_seconds":1800}),0)
+
+class TestLocalASR(unittest.TestCase):
+    def test_invalid_and_unavailable_never_use_cloud(self):
+        import base64
+        import asr_worker
+        from unittest.mock import patch
+        with patch("bridge.openai_text") as cloud, patch.object(asr_worker,"available",return_value=False):
+            for n in (0,3198,3201,800002):
+                with self.assertRaises(ValueError):
+                    asr_worker.transcribe_local(base64.b64encode(bytes(n)))
+            with self.assertRaises(RuntimeError):
+                asr_worker.transcribe_local(base64.b64encode(bytes(3200)))
+            cloud.assert_not_called()

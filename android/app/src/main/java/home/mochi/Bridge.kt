@@ -22,6 +22,8 @@ data class Turn(val text: String, val id: String = UUID.randomUUID().toString().
 class BridgeError(message: String) : Exception(message)
 
 class Bridge(private val prefs: SharedPreferences) {
+    @Volatile var localAvailable = false
+        private set
     @Volatile var cloudAvailable = false
     @Volatile var tailRoute: String? = null
     @Volatile private var useTail = false
@@ -96,6 +98,7 @@ class Bridge(private val prefs: SharedPreferences) {
             val route = tailRoute ?: throw e
             post("/history", JSONObject(), route).also { useTail=true }
         }
+        localAvailable = response.optBoolean("localAsr")
         cloudAvailable = response.optBoolean("cloud")
         val rows = response.getJSONArray("messages")
         return List(rows.length()) { i ->
@@ -104,9 +107,11 @@ class Bridge(private val prefs: SharedPreferences) {
         }
     }
 
-    fun transcribe(pcm: ByteArray): String {
+    fun transcribe(pcm: ByteArray, engine:Asr): String {
+        require(engine != Asr.PHONE)
+        val route = if(engine==Asr.MAC) "/transcribe/local" else "/transcribe"
         val body=JSONObject().put("pcm",android.util.Base64.encodeToString(pcm,android.util.Base64.NO_WRAP))
-        return post("/transcribe",body).getString("text")
+        return post(route,body).getString("text")
     }
 
     fun speech(text: String) = android.util.Base64.decode(post("/speech", JSONObject().put("text", text.take(350))).getString("wav"), android.util.Base64.DEFAULT)
